@@ -25,6 +25,16 @@ export const DrawingsSidebar = ({
   );
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOverTarget, setDragOverTarget] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [browsePath, setBrowsePath] = useState<string>("");
+  const [browseParent, setBrowseParent] = useState<string | null>(null);
+  const [browseEntries, setBrowseEntries] = useState<
+    { name: string; path: string }[]
+  >([]);
   const renameInputRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
@@ -39,6 +49,40 @@ export const DrawingsSidebar = ({
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  const navigateTo = async (target?: string) => {
+    setSettingsError(null);
+    const result = await DiskData.browse(target);
+    if (!result) {
+      setSettingsError("Impossible de lire ce dossier");
+      return;
+    }
+    setBrowsePath(result.path);
+    setBrowseParent(result.parent);
+    setBrowseEntries(result.entries);
+  };
+
+  const openSettings = async () => {
+    setSettingsError(null);
+    const cfg = await DiskData.getConfig();
+    await navigateTo(cfg?.storageDir || undefined);
+    setSettingsOpen(true);
+  };
+
+  const saveSettings = async () => {
+    if (!browsePath) return;
+    setSavingSettings(true);
+    setSettingsError(null);
+    const result = await DiskData.setConfig(browsePath);
+    setSavingSettings(false);
+    if (result && "error" in result) {
+      setSettingsError(result.error);
+      return;
+    }
+    setSettingsOpen(false);
+    // refresh drawings/folders from new location
+    refresh();
+  };
 
   const handleNewFolder = async () => {
     const name = prompt("Nom du dossier:");
@@ -115,11 +159,20 @@ export const DrawingsSidebar = ({
     return (
       <div
         key={drawing.id}
-        className={`drawings-sidebar__item ${isActive ? "drawings-sidebar__item--active" : ""}`}
-        onClick={() => onLoadDrawing(drawing.id)}
+        className={`drawings-sidebar__item ${isActive ? "drawings-sidebar__item--active" : ""} ${draggingId === drawing.id ? "drawings-sidebar__item--dragging" : ""}`}
+        onClick={() => {
+          if (draggingId) return;
+          onLoadDrawing(drawing.id);
+        }}
         draggable
         onDragStart={(e) => {
-          e.dataTransfer.setData("drawingId", drawing.id);
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", drawing.id);
+          setDraggingId(drawing.id);
+        }}
+        onDragEnd={() => {
+          setDraggingId(null);
+          setDragOverTarget(null);
         }}
       >
         {renamingId === drawing.id ? (
@@ -171,11 +224,27 @@ export const DrawingsSidebar = ({
     return (
       <div
         key={folder.id}
-        className="drawings-sidebar__folder"
-        onDragOver={(e) => e.preventDefault()}
+        className={`drawings-sidebar__folder ${dragOverTarget === folder.id ? "drawings-sidebar__folder--drag-over" : ""}`}
+        onDragOver={(e) => {
+          if (!draggingId) return;
+          e.preventDefault();
+          e.stopPropagation();
+          e.dataTransfer.dropEffect = "move";
+          if (dragOverTarget !== folder.id) setDragOverTarget(folder.id);
+        }}
+        onDragLeave={(e) => {
+          if (
+            e.currentTarget.contains(e.relatedTarget as Node) === false
+          ) {
+            setDragOverTarget((prev) => (prev === folder.id ? null : prev));
+          }
+        }}
         onDrop={(e) => {
           e.preventDefault();
-          const drawingId = e.dataTransfer.getData("drawingId");
+          e.stopPropagation();
+          const drawingId = e.dataTransfer.getData("text/plain");
+          setDragOverTarget(null);
+          setDraggingId(null);
           if (drawingId) handleMoveDrawing(drawingId, folder.id);
         }}
       >
@@ -254,6 +323,84 @@ export const DrawingsSidebar = ({
 
   return (
     <div className="drawings-sidebar">
+      <div className="drawings-sidebar__brand">
+        <button
+          className="drawings-sidebar__settings-btn"
+          title="Paramètres"
+          onClick={openSettings}
+          aria-label="Paramètres"
+        >
+          &#9881;
+        </button>
+        <div className="drawings-sidebar__brand-name">ESCALIDOR</div>
+        <div className="drawings-sidebar__brand-tagline">
+          Rise. Achieve. Legend.
+        </div>
+      </div>
+      {settingsOpen && (
+        <div className="drawings-sidebar__settings-panel">
+          <div className="drawings-sidebar__settings-label">
+            Dossier de stockage
+          </div>
+          <div
+            className="drawings-sidebar__settings-current"
+            title={browsePath}
+          >
+            {browsePath || "…"}
+          </div>
+          <div className="drawings-sidebar__browser">
+            <button
+              className="drawings-sidebar__browser-item drawings-sidebar__browser-item--up"
+              onClick={() => browseParent && navigateTo(browseParent)}
+              disabled={!browseParent}
+              title="Dossier parent"
+            >
+              <span className="drawings-sidebar__browser-icon">↑</span>
+              <span>.. (parent)</span>
+            </button>
+            {browseEntries.length === 0 ? (
+              <div className="drawings-sidebar__browser-empty">
+                (aucun sous-dossier)
+              </div>
+            ) : (
+              browseEntries.map((entry) => (
+                <button
+                  key={entry.path}
+                  className="drawings-sidebar__browser-item"
+                  onClick={() => navigateTo(entry.path)}
+                  title={entry.path}
+                >
+                  <span className="drawings-sidebar__browser-icon">📁</span>
+                  <span className="drawings-sidebar__browser-name">
+                    {entry.name}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+          {settingsError && (
+            <div className="drawings-sidebar__settings-error">
+              {settingsError}
+            </div>
+          )}
+          <div className="drawings-sidebar__settings-actions">
+            <button
+              className="drawings-sidebar__btn"
+              onClick={() => setSettingsOpen(false)}
+              disabled={savingSettings}
+            >
+              Annuler
+            </button>
+            <button
+              className="drawings-sidebar__btn drawings-sidebar__btn--primary"
+              onClick={saveSettings}
+              disabled={savingSettings || !browsePath}
+            >
+              {savingSettings ? "..." : "Choisir ce dossier"}
+            </button>
+          </div>
+        </div>
+      )}
       <div className="drawings-sidebar__header">
         <button
           className="drawings-sidebar__btn"
@@ -267,11 +414,28 @@ export const DrawingsSidebar = ({
       </div>
 
       <div
-        className="drawings-sidebar__list"
-        onDragOver={(e) => e.preventDefault()}
+        className={`drawings-sidebar__list ${dragOverTarget === "__root__" ? "drawings-sidebar__list--drag-over" : ""}`}
+        onDragOver={(e) => {
+          if (!draggingId) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          if (dragOverTarget !== "__root__" && !dragOverTarget?.startsWith("__root__")) {
+            // only show root highlight if not hovering a folder
+            if (dragOverTarget === null) setDragOverTarget("__root__");
+          }
+        }}
+        onDragLeave={(e) => {
+          if (
+            e.currentTarget.contains(e.relatedTarget as Node) === false
+          ) {
+            setDragOverTarget((prev) => (prev === "__root__" ? null : prev));
+          }
+        }}
         onDrop={(e) => {
           e.preventDefault();
-          const drawingId = e.dataTransfer.getData("drawingId");
+          const drawingId = e.dataTransfer.getData("text/plain");
+          setDragOverTarget(null);
+          setDraggingId(null);
           if (drawingId) handleMoveDrawing(drawingId, null);
         }}
       >

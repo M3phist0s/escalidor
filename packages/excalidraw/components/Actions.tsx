@@ -1180,13 +1180,31 @@ export const ShapesSwitcher = ({
           );
         },
       )}
+      <ToolButton
+        className="Shape"
+        key="frame"
+        type="radio"
+        icon={frameToolIcon}
+        checked={frameToolSelected}
+        name="editor-current-shape"
+        title={`${capitalizeString(t("toolBar.frame"))} — ${KEYS.F.toLocaleUpperCase()}`}
+        keyBindingLabel={KEYS.F.toLocaleUpperCase()}
+        aria-label={capitalizeString(t("toolBar.frame"))}
+        aria-keyshortcuts={KEYS.F.toLocaleUpperCase()}
+        data-testid="toolbar-frame-direct"
+        onChange={() => {
+          if (app.state.activeTool.type !== "frame") {
+            trackEvent("toolbar", "frame", "ui");
+          }
+          app.setActiveTool({ type: "frame" });
+        }}
+      />
       <div className="App-toolbar__divider" />
 
       <DropdownMenu open={isExtraToolsMenuOpen}>
         <DropdownMenu.Trigger
           className={clsx("App-toolbar__extra-tools-trigger", {
             "App-toolbar__extra-tools-trigger--selected":
-              frameToolSelected ||
               embeddableToolSelected ||
               lassoToolSelected ||
               // in collab we're already highlighting the laser button
@@ -1200,9 +1218,7 @@ export const ShapesSwitcher = ({
           }}
           title={t("toolBar.extraTools")}
         >
-          {frameToolSelected
-            ? frameToolIcon
-            : embeddableToolSelected
+          {embeddableToolSelected
             ? EmbedIcon
             : laserToolSelected && !app.props.isCollaborating
             ? laserPointerToolIcon
@@ -1215,15 +1231,6 @@ export const ShapesSwitcher = ({
           onSelect={() => setIsExtraToolsMenuOpen(false)}
           className="App-toolbar__extra-tools-dropdown"
         >
-          <DropdownMenu.Item
-            onSelect={() => app.setActiveTool({ type: "frame" })}
-            icon={frameToolIcon}
-            shortcut={KEYS.F.toLocaleUpperCase()}
-            data-testid="toolbar-frame"
-            selected={frameToolSelected}
-          >
-            {t("toolBar.frame")}
-          </DropdownMenu.Item>
           <DropdownMenu.Item
             onSelect={() => app.setActiveTool({ type: "embeddable" })}
             icon={EmbedIcon}

@@ -112,7 +112,12 @@ Center.displayName = "Center";
 const Logo = ({ children }: { children?: React.ReactNode }) => {
   return (
     <div className="welcome-screen-center__logo excalifont welcome-screen-decor">
-      {children || <ExcalidrawLogo withText />}
+      {children || (
+        <>
+          <ExcalidrawLogo withText />
+          <div className="welcome-screen-tagline">Rise. Achieve. Legend.</div>
+        </>
+      )}
     </div>
   );
 };

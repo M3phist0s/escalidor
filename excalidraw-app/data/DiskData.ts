@@ -1,4 +1,5 @@
 import { debounce } from "@excalidraw/common";
+import { clearAppStateForLocalStorage } from "@excalidraw/excalidraw/appState";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { AppState, BinaryFiles } from "@excalidraw/excalidraw/types";
 import type { DrawingMeta, Folder } from "../app-jotai-persistence";
@@ -30,10 +31,12 @@ export class DiskData {
       appState: Partial<AppState>,
       files: BinaryFiles,
     ) => {
+      // Strip non-serializable keys (Map collaborators, etc.) before persisting
+      const cleanedAppState = clearAppStateForLocalStorage(appState);
       await apiFetch(`/drawings/${drawingId}`, {
         method: "PUT",
         body: JSON.stringify({
-          data: { elements, appState, files },
+          data: { elements, appState: cleanedAppState, files },
         }),
       });
     },
@@ -113,5 +116,41 @@ export class DiskData {
   static async deleteFolder(id: string): Promise<boolean> {
     const result = await apiFetch(`/folders/${id}`, { method: "DELETE" });
     return result !== null;
+  }
+
+  static async getConfig(): Promise<{ storageDir: string } | null> {
+    return apiFetch<{ storageDir: string }>(`/config`);
+  }
+
+  static async browse(
+    targetPath?: string,
+  ): Promise<{
+    path: string;
+    parent: string | null;
+    entries: { name: string; path: string }[];
+  } | null> {
+    const query = targetPath
+      ? `?path=${encodeURIComponent(targetPath)}`
+      : "";
+    return apiFetch(`/browse${query}`);
+  }
+
+  static async setConfig(
+    storageDir: string,
+  ): Promise<{ storageDir: string } | { error: string } | null> {
+    try {
+      const res = await fetch(`/api/config`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storageDir }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        return { error: json?.error || "failed" };
+      }
+      return json;
+    } catch (e: any) {
+      return { error: e?.message || "network error" };
+    }
   }
 }

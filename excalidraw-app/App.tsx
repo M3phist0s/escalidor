@@ -231,13 +231,19 @@ const initializeScene = async (opts: {
         const { meta, data } = diskResult;
         appJotaiStore.set(currentDrawingIdAtom, drawingParam);
         appJotaiStore.set(currentDrawingNameAtom, meta.name);
+        // Strip legacy non-serializable keys from persisted appState so
+        // restoreAppState falls back to defaults (e.g. collaborators: new Map()).
+        // Older drawings saved before the DiskData fix may contain
+        // `collaborators: {}` which breaks InteractiveCanvas.
+        const sanitizedAppState = { ...(data.appState || {}) };
+        delete (sanitizedAppState as any).collaborators;
         return {
           scene: {
             elements: restoreElements(data.elements, null, {
               repairBindings: true,
               deleteInvisibleElements: true,
             }),
-            appState: restoreAppState(data.appState, null),
+            appState: restoreAppState(sanitizedAppState, null),
             files: data.files,
           },
           isExternalScene: false as const,

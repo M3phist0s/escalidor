@@ -62,7 +62,7 @@
     "build:version": "yarn --cwd ./excalidraw-app build:version",
     "build": "yarn --cwd ./excalidraw-app build",
     "build:preview": "yarn --cwd ./excalidraw-app build:preview",
-    "server": "tsx excalidraw-app/server/api-server.ts",
+    "server": "tsx watch excalidraw-app/server/api-server.ts",
     "dev": "concurrently \"yarn start\" \"yarn server\"",
     "start": "yarn --cwd ./excalidraw-app start",
     "start:production": "yarn --cwd ./excalidraw-app start:production",

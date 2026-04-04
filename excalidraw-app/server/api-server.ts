@@ -1,5 +1,8 @@
 import express from "express";
 import cors from "cors";
+import fs from "fs";
+import path from "path";
+import os from "os";
 import {
   ensureStorageDir,
   readMeta,
@@ -10,6 +13,8 @@ import {
   readFile,
   writeFile,
   generateId,
+  getStorageDir,
+  setStorageDir,
 } from "./storage";
 
 const app = express();
@@ -19,6 +24,52 @@ app.use(cors({ origin: true }));
 app.use(express.json({ limit: "50mb" }));
 
 ensureStorageDir();
+
+// --- Config ---
+
+app.get("/api/config", (_req, res) => {
+  res.json({ storageDir: getStorageDir() });
+});
+
+app.put("/api/config", (req, res) => {
+  const { storageDir } = req.body;
+  try {
+    setStorageDir(storageDir);
+    res.json({ storageDir: getStorageDir() });
+  } catch (e: any) {
+    res.status(400).json({ error: e?.message || "invalid storageDir" });
+  }
+});
+
+app.get("/api/browse", (req, res) => {
+  let target = (req.query.path as string) || os.homedir();
+  // expand ~
+  if (target.startsWith("~/") || target === "~") {
+    target = path.join(os.homedir(), target.slice(1));
+  }
+  try {
+    if (!path.isAbsolute(target)) {
+      return res.status(400).json({ error: "path must be absolute" });
+    }
+    const stat = fs.statSync(target);
+    if (!stat.isDirectory()) {
+      return res.status(400).json({ error: "not a directory" });
+    }
+    const entries = fs
+      .readdirSync(target, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && !d.name.startsWith("."))
+      .map((d) => ({ name: d.name, path: path.join(target, d.name) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const parent = path.dirname(target);
+    res.json({
+      path: target,
+      parent: parent === target ? null : parent,
+      entries,
+    });
+  } catch (e: any) {
+    res.status(400).json({ error: e?.message || "cannot read directory" });
+  }
+});
 
 // --- Folders ---
 
